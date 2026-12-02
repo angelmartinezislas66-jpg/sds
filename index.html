@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Duelo de Cartas - Arcade 2D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #1a1a2e;
+      color: #eee;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 10px;
+      overflow-x: hidden;
+    }
+    h1 {
+      font-size: clamp(1.5rem, 5vw, 2.5rem);
+      font-weight: 800;
+      text-shadow: 0 0 10px #ff6b35, 0 0 20px #ff6b35;
+      margin-bottom: 10px;
+      letter-spacing: 2px;
+    }
+    #gameContainer {
+      position: relative;
+      width: 100%;
+      max-width: 1200px;
+      aspect-ratio: 16/9;
+      background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #0f0f1a 100%);
+      border: 3px solid #ff6b35;
+      border-radius: 16px;
+      box-shadow:
+        0 0 30px rgba(255, 107, 53, 0.3),
+        inset 0 0 60px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    #uiOverlay {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .playerPanel {
+      position: absolute;
+      pointer-events: auto;
+      padding: 12px;
+      background: rgba(15, 15, 26, 0.9);
+      border: 2px solid #ff6b35;
+      border-radius: 12px;
+      backdrop-filter: blur(10px);
+      min-width: 200px;
+      max-width: 280px;
+    }
+    .playerPanel.top { top: 15px; left: 50%; transform: translateX(-50%); text-align: center; }
+    .playerPanel.bottom { bottom: 15px; left: 50%; transform: translateX(-50%); text-align: center; }
+    .playerName { font-weight: 700; color: #ff6b35; font-size: 1.1rem; margin-bottom: 8px; text-shadow: 0 0 5px #ff6b35; }
+    .hpBarContainer { height: 18px; background: #0a0a12; border: 2px solid #333; border-radius: 9px; overflow: hidden; position: relative; }
+    .hpBar {
+      height: 100%;
+      background: linear-gradient(90deg, #00d45e, #00ff88);
+      border-radius: 7px;
+      transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+    }
+    .hpBar::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+      animation: shine 2s infinite;
+    }
+    @keyframes shine { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+    .hpText { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 0.85rem; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000; pointer-events: none; }
+    .statsRow { display: flex; justify-content: space-around; margin-top: 8px; font-size: 0.8rem; color: #aaa; }
+    .stat { display: flex; align-items: center; gap: 4px; }
+    .statIcon { font-size: 1rem; }
+    .actionLog {
+      position: absolute;
+      bottom: 15px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 90%;
+      max-width: 600px;
+      background: rgba(15, 15, 26, 0.95);
+      border: 2px solid #ff6b35;
+      border-radius: 12px;
+      padding: 10px 15px;
+      max-height: 120px;
+      overflow-y: auto;
+      pointer-events: auto;
+      z-index: 20;
+    }
+    .logEntry { padding: 4px 8px; margin: 2px 0; border-radius: 6px; font-size: 0.85rem; line-height: 1.4; animation: slideIn 0.3s ease-out; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .logEntry.damage { background: rgba(255, 60, 60, 0.2); border-left: 3px solid #ff3c3c; }
+    .logEntry.heal { background: rgba(0, 200, 100, 0.2); border-left: 3px solid #00c864; }
+    .logEntry.special { background: rgba(255, 180, 0, 0.2); border-left: 3px solid #ffb400; }
+    .logEntry.info { background: rgba(100, 180, 255, 0.2); border-left: 3px solid #64b4ff; }
+    .logEntry.system { background: rgba(200, 100, 255, 0.2); border-left: 3px solid #c864ff; }
+    .actionMenu {
+      position: absolute;
+      bottom: 150px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      padding: 15px;
+      background: rgba(15, 15, 26, 0.95);
+      border: 2px solid #ff6b35;
+      border-radius: 16px;
+      z-index: 30;
+      pointer-events: auto;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    }
+    .actionMenu.hidden { display: none; }
+    .actionBtn {
+      padding: 12px 24px;
+      font-size: 1rem;
+      font-weight: 700;
+      font-family: inherit;
+      color: #1a1a2e;
+      background: linear-gradient(135deg, #ff6b35, #ff9f1c);
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      min-width: 100px;
+      box-shadow: 0 4px 0 #cc4411;
+    }
+    .actionBtn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 0 #cc4411; }
+    .actionBtn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 #cc4411; }
+    .actionBtn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: 0 4px 0 #884411; }
+    .actionBtn.special { background: linear-gradient(135deg, #00d45e, #00ff88); box-shadow: 0 4px 0 #008844; }
+    .actionBtn.special:not(:disabled):hover { box-shadow: 0 6px 0 #008844; }
+    .actionBtn.special:not(:disabled):active { box-shadow: 0 2px 0 #008844; }
+    .actionBtn.swap { background: linear-gradient(135deg, #64b4ff, #a8d0ff); box-shadow: 0 4px 0 #4488cc; }
+    .actionBtn.item { background: linear-gradient(135deg, #c864ff, #e0a8ff); box-shadow: 0 4px 0 #8844cc; }
+    .benchPanel {
+      position: absolute;
+      right: 15px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: auto;
+      z-index: 15;
+    }
+    .benchPanel.hidden { display: none; }
+    .benchCard {
+      width: 80px;
+      padding: 8px;
+      background: rgba(15, 15, 26, 0.9);
+      border: 2px solid #444;
+      border-radius: 10px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      color: #ddd;
+      font-size: 0.75rem;
+    }
+    .benchCard:hover { border-color: #ff6b35; transform: scale(1.05); box-shadow: 0 0 15px rgba(255, 107, 53, 0.4); }
+    .benchCard.dead { opacity: 0.3; filter: grayscale(1); cursor: not-allowed; }
+    .benchCard.active { border-color: #00d45e; box-shadow: 0 0 15px rgba(0, 212, 94, 0.5); }
+    .benchCardName { font-weight: 700; margin-bottom: 4px; }
+    .benchCardHP { color: #00ff88; font-size: 0.7rem; }
+    .turnIndicator {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: clamp(2rem, 8vw, 4rem);
+      font-weight: 900;
+      color: #ff6b35;
+      text-shadow: 0 0 20px #ff6b35, 0 0 40px #ff6b35;
+      pointer-events: none;
+      z-index: 50;
+      opacity: 0;
+      animation: turnPulse 0.5s ease-out forwards;
+    }
+    @keyframes turnPulse { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+    .turnIndicator.fadeOut { animation: turnFade 0.3s ease-in forwards; }
+    @keyframes turnFade { to { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } }
+    .vsText {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 3rem;
+      font-weight: 900;
+      color: rgba(255, 107, 53, 0.15);
+      pointer-events: none;
+      z-index: 5;
+      text-shadow: 0 0 30px #ff6b35;
+    }
+    #startScreen, #deckBuilder, #gameOverScreen {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(10, 10, 20, 0.98);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+    }
+    #startScreen.hidden, #deckBuilder.hidden, #gameOverScreen.hidden { display: none; }
+    .screenTitle { font-size: clamp(2rem, 8vw, 3.5rem); font-weight: 900; color: #ff6b35; text-shadow: 0 0 20px #ff6b35; margin-bottom: 10px; }
+    .screenSubtitle { color: #aaa; margin-bottom: 30px; font-size: 1.1rem; }
+    .modeBtn {
+      padding: 16px 40px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      font-family: inherit;
+      color: #1a1a2e;
+      background: linear-gradient(135deg, #ff6b35, #ff9f1c);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      margin: 10px;
+      min-width: 220px;
+      box-shadow: 0 6px 0 #cc4411;
+      transition: all 0.15s ease;
+    }
+    .modeBtn:hover { transform: translateY(-3px); box-shadow: 0 9px 0 #cc4411; }
+    .modeBtn:active { transform: translateY(1px); box-shadow: 0 3px 0 #cc4411; }
+    .deckGrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 12px;
+      max-width: 900px;
+      width: 100%;
+      max-height: 50vh;
+      overflow-y: auto;
+      padding: 10px;
+    }
+    .deckCard {
+      background: rgba(20, 20, 35, 0.9);
+      border: 2px solid #444;
+      border-radius: 12px;
+      padding: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+    .deckCard:hover { border-color: #ff6b35; transform: translateY(-4px); box-shadow: 0 8px 20px rgba(255, 107, 53, 0.3); }
+    .deckCard.selected { border-color: #00d45e; box-shadow: 0 0 20px rgba(0, 212, 94, 0.5); background: rgba(0, 212, 94, 0.1); }
+    .deckCard .emoji { font-size: 2.5rem; display: block; margin-bottom: 8px; }
+    .deckCard .name { font-weight: 700; font-size: 0.85rem; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .deckCard .stats { display: flex; justify-content: space-around; font-size: 0.7rem; color: #aaa; }
+    .deckCard .stat { display: flex; align-items: center; gap: 3px; }
+    .deckCard .typeBadge { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; border-radius: 50%; font-size: 0.7rem; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+    .deckCard .typeBadge.night { background: #1a1a3e; border: 2px solid #64b4ff; color: #64b4ff; }
+    .deckCard .typeBadge.action { background: #3e1a1a; border: 2px solid #ffb400; color: #ffb400; }
+    .deckCard .typeBadge.normal { background: #1a2e1a; border: 2px solid #00d45e; color: #00d45e; }
+    .selectedCount { font-size: 1.3rem; font-weight: 700; color: #ff6b35; margin: 15px 0; text-shadow: 0 0 10px #ff6b35; }
+    .startBattleBtn {
+      padding: 18px 50px;
+      font-size: 1.4rem;
+      font-weight: 800;
+      font-family: inherit;
+      color: #1a1a2e;
+      background: linear-gradient(135deg, #00d45e, #00ff88);
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #008844;
+      transition: all 0.15s ease;
+      margin-top: 10px;
+    }
+    .startBattleBtn:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 9px 0 #008844; }
+    .startBattleBtn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: 0 6px 0 #006633; }
+    .winnerText { font-size: clamp(2rem, 8vw, 3.5rem); font-weight: 900; color: #00d45e; text-shadow: 0 0 20px #00d45e; margin-bottom: 10px; animation: winnerPulse 2s ease-in-out infinite; }
+    @keyframes winnerPulse { 0%, 100% { text-shadow: 0 0 20px #00d45e; } 50% { text-shadow: 0 0 40px #00d45e, 0 0 60px #00d45e; } }
+    .loserText { font-size: clamp(1.5rem, 6vw, 2.5rem); font-weight: 700; color: #ff3c3c; margin-bottom: 20px; }
+    .finalStats { display: flex; gap: 40px; margin-bottom: 30px; color: #aaa; font-size: 1rem; }
+    .restartBtn { padding: 16px 40px; font-size: 1.2rem; font-weight: 700; font-family: inherit; color: #1a1a2e; background: linear-gradient(135deg, #ff6b35, #ff9f1c); border: none; border-radius: 12px; cursor: pointer; box-shadow: 0 6px 0 #cc4411; transition: all 0.15s ease; }
+    .restartBtn:hover { transform: translateY(-3px); box-shadow: 0 9px 0 #cc4411; }
+    @media (max-width: 768px) {
+      .actionMenu { flex-wrap: wrap; justify-content: center; bottom: 140px; padding: 10px; }
+      .actionBtn { padding: 10px 16px; font-size: 0.9rem; min-width: 80px; }
+      .playerPanel { min-width: 160px; max-width: 220px; padding: 8px; }
+      .benchCard { width: 70px; padding: 6px; font-size: 0.7rem; }
+    }
+  </style>
+</head>
+<body>
+  <h1>DUELO DE CARTAS</h1>
+  <div id="gameContainer">
+    <canvas id="gameCanvas"></canvas>
+    <div id="uiOverlay">
+      <div class="playerPanel top" id="enemyPanel">
+        <div class="playerName" id="enemyName">ENEMIGO</div>
+        <div class="hpBarContainer">
+          <div class="hpBar" id="enemyHpBar" style="width: 100%"></div>
+          <div class="hpText" id="enemyHpText">100/100</div>
+        </div>
+        <div class="statsRow">
+          <div class="stat"><span class="statIcon">⚔️</span><span id="enemyAtk">0</span></div>
+          <div class="stat"><span class="statIcon">⚡</span><span id="enemySpd">0</span></div>
+        </div>
+      </div>
+      <div class="playerPanel bottom" id="playerPanel">
+        <div class="playerName" id="playerName">JUGADOR</div>
+        <div class="hpBarContainer">
+          <div class="hpBar" id="playerHpBar" style="width: 100%"></div>
+          <div class="hpText" id="playerHpText">100/100</div>
+        </div>
+        <div class="statsRow">
+          <div class="stat"><span class="statIcon">⚔️</span><span id="playerAtk">0</span></div>
+          <div class="stat"><span class="statIcon">⚡</span><span id="playerSpd">0</span></div>
+        </div>
+      </div>
+      <div class="actionLog" id="actionLog"></div>
+      <div class="actionMenu hidden" id="actionMenu">
+        <button class="actionBtn" id="btnAttack">ATACAR</button>
+        <button class="actionBtn special" id="btnSpecial">ESPECIAL</button>
+        <button class="actionBtn swap" id="btnSwap">CAMBIAR</button>
+        <button class="actionBtn item" id="btnItem">OBJETO</button>
+        <button class="actionBtn" id="btnPass">PASAR</button>
+      </div>
+      <div class="benchPanel hidden" id="benchPanel"></div>
+      <div class="turnIndicator" id="turnIndicator"></div>
+      <div class="vsText">VS</div>
+    </div>
+    <div id="startScreen">
+      <div class="screenTitle">DUELO DE CARTAS</div>
+      <div class="screenSubtitle">Versión Arcade 2D - Elige tu modo</div>
+      <button class="modeBtn" id="modeSingle">🎮 UN JUGADOR (vs IA)</button>
+      <button class="modeBtn" id="modeMulti">🌐 MULTIJUGADOR (P2P)</button>
+    </div>
+    <div id="deckBuilder" class="hidden">
+      <div class="screenTitle">CONSTRUIR MAZO</div>
+      <div class="screenSubtitle">Selecciona exactamente 5 cartas</div>
+      <div class="deckGrid" id="deckGrid"></div>
+      <div class="selectedCount" id="selectedCount">0 / 5 cartas seleccionadas</div>
+      <button class="startBattleBtn" id="startBattleBtn" disabled>¡COMENZAR DUELO!</button>
+    </div>
+    <div id="gameOverScreen" class="hidden">
+      <div class="winnerText" id="winnerText">¡VICTORIA!</div>
+      <div class="loserText" id="loserText"></div>
+      <div class="finalStats" id="finalStats"></div>
+      <button class="restartBtn" id="restartBtn">JUGAR DE NUEVO</button>
+    </div>
+  </div>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
