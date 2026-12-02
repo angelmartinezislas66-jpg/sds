@@ -24,6 +24,7 @@ const elements = {
   deckGrid: document.getElementById('deckGrid'),
   selectedCount: document.getElementById('selectedCount'),
   startBattleBtn: document.getElementById('startBattleBtn'),
+  restartBtn: document.getElementById('restartBtn'),
   actionMenu: document.getElementById('actionMenu'),
   benchPanel: document.getElementById('benchPanel'),
   turnIndicator: document.getElementById('turnIndicator'),
